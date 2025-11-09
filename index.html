@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>កម្មវិធីគ្រប់គ្រងទិន្នន័យ Google Sheet (ឆ្លាតវៃ)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Koulen&family=Moul&family=Noto+Sans+Khmer:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans Khmer', sans-serif;
+            background-color: #f3f4f6; /* gray-100 */
+        }
+        .font-koulen {
+            font-family: 'Koulen', cursive;
+        }
+        
+        /* New Scrollbar Style */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8;
+        }
+
+        /* Editable cells */
+        [contenteditable="true"] {
+            background-color: #fef9c3; /* yellow-100 */
+            transition: background-color 0.3s ease;
+            outline: 2px solid transparent;
+            border-radius: 4px;
+        }
+        [contenteditable="true"]:focus {
+            outline-color: #3b82f6; /* blue-500 */
+            background-color: #ffffff;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+        }
+        /* Edited row */
+        tr.edited { 
+            background-color: #dbeafe !important; /* blue-100 */
+        }
+        tr.edited td {
+            font-weight: 500;
+        }
+
+        /* Loader */
+        .loader {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid #3498db;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        .btn-spinner {
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #ffffff;
+            border-radius: 50%;
+            width: 16px;
+            height: 16px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Sortable header */
+        .sortable-header { cursor: pointer; user-select: none; }
+        .sortable-header:hover { background-color: #e5e7eb; }
+        .sort-icon {
+            display: inline-block;
+            width: 1em;
+            height: 1em;
+            margin-left: 8px;
+            opacity: 0.4;
+            transition: opacity 0.2s, transform 0.2s;
+        }
+        .sortable-header.sorted .sort-icon { opacity: 1; }
+        .sort-icon.desc { transform: rotate(180deg); }
+        
+        /* Modal animation */
+        #detail-modal .modal-content, #complete-dates-modal .modal-content {
+            animation: slide-up 0.3s ease-out;
+        }
+        @keyframes slide-up {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Toast Notification */
+        #toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 100;
+        }
+        .toast {
+            background-color: #fff;
+            color: #333;
+            padding: 15px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            opacity: 0;
+            transform: translateY(-20px);
+            transition: opacity 0.3s, transform 0.3s;
+            border-left: 5px solid;
+            min-width: 250px;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .toast.success { border-color: #28a745; }
+        .toast.error { border-color: #dc3545; }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <!-- Toast container -->
+    <div id="toast-container"></div>
+
+    <!-- Main Content -->
+    <div id="main-content" class="max-w-7xl mx-auto p-4 md:p-6">
+        <header class="bg-white shadow-lg rounded-xl p-4 mb-6">
+            <h1 class="text-2xl md:text-3xl font-koulen text-blue-600 text-center flex-grow">ប្រព័ន្ធគ្រប់គ្រងទិន្នន័យបុគ្គលិក (ឆ្លាតវៃ)</h1>
+        </header>
+
+        <main class="space-y-6">
+            <!-- Top Controls -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                
+                <!-- Filters -->
+                <div class="lg:col-span-2 bg-white shadow-lg rounded-xl p-4">
+                    <div class="grid grid-cols-1 md:grid-cols-7 gap-4 items-end">
+                        <div class="md:col-span-2">
+                            <label for="dateFilter" class="block text-sm font-medium text-gray-700 mb-1">ជ្រើសរើសកាលបរិច្ឆេទ:</label>
+                            <input type="date" id="dateFilter" class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                        <div class="md:col-span-3">
+                            <label for="searchInput" class="block text-sm font-medium text-gray-700 mb-1">ស្វែងរកទិន្នន័យ (ក្នុងខែនេះ):</label>
+                            <input type="text" id="searchInput" placeholder="វាយបញ្ចូលឈ្មោះ, ថ្នាក់, អត្តលេខ..." class="w-full p-2 border border-gray-300 rounded-md shadow-sm">
+                        </div>
+                        <div class="md:col-span-1">
+                            <button id="refreshDataBtn" title="ផ្ទុកទិន្នន័យឡើងវិញ" class="w-full bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition duration-300 flex items-center justify-center gap-2">
+                                <div id="fetch-spinner" class="btn-spinner hidden"></div>
+                                <svg id="fetch-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-clockwise" viewBox="0 0 16 16">
+                                  <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
+                                  <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+                                </svg>
+                                <span id="fetch-text" class="hidden sm:inline">ផ្ទុកឡើងវិញ</span>
+                            </button>
+                        </div>
+                        <!-- NEW "Check Complete" Button -->
+                        <div class="md:col-span-1">
+                             <button id="checkCompleteBtn" title="ពិនិត្យថ្ងៃដែលពេញលេញ" class="w-full bg-cyan-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-cyan-600 transition duration-300 flex items-center justify-center gap-2">
+                                <div id="check-spinner" class="btn-spinner hidden"></div>
+                                <svg id="check-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-check-all" viewBox="0 0 16 16">
+                                  <path d="M8.97 4.97a.75.75 0 0 1 1.07 1.05l-3.99 4.99a.75.75 0 0 1-1.08.02L2.324 8.384a.75.75 0 1 1 1.06-1.06l2.094 2.093L8.95 4.992a.252.252 0 0 1 .02-.022zm-.92 5.14.92.92a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 1 0-1.091-1.028L9.477 9.417l-.485-.486-.943 1.179z"/>
+                                </svg>
+                                <span id="check-text" class="hidden sm:inline">ពិនិត្យ</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Save Button -->
+                <div class="bg-white shadow-lg rounded-xl p-4 flex items-center justify-center">
+                    <button id="updateDataBtn" class="w-full h-full bg-green-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-700 transition duration-300 flex items-center justify-center gap-2" disabled>
+                        <div id="save-spinner" class="btn-spinner hidden"></div>
+                        <svg id="save-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-save" viewBox="0 0 16 16"><path d="M2 1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H9.5a1 1 0 0 0-1 1v4.5h2a.5.5 0 0 1 .354.854l-2.5 2.5a.5.5 0 0 1-.708 0l-2.5-2.5A.5.5 0 0 1 5.5 6.5h2V2a2 2 0 0 1 2-2H14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h2.5a.5.5 0 0 1 0 1H2z"/></svg>
+                        <span id="save-text" class="text-lg">រក្សាទុកការកែប្រែ</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="bg-blue-500 text-white p-4 rounded-xl shadow-md">
+                    <h3 class="text-sm font-bold text-blue-100 uppercase">បុគ្គលិកសរុប (ក្នុងថ្ងៃ)</h3>
+                    <p id="total-employees" class="text-3xl font-koulen">0</p>
+                </div>
+                <div class="bg-pink-500 text-white p-4 rounded-xl shadow-md">
+                    <h3 class="text-sm font-bold text-pink-100 uppercase">បុគ្គលិកស្ត្រី</h3>
+                    <p id="female-employees" class="text-3xl font-koulen">0</p>
+                </div>
+                <div class="bg-green-500 text-white p-4 rounded-xl shadow-md">
+                    <h3 class="text-sm font-bold text-green-100 uppercase">បុគ្គលិកបុរស</h3>
+                    <p id="male-employees" class="text-3xl font-koulen">0</p>
+                </div>
+                <div class="bg-orange-500 text-white p-4 rounded-xl shadow-md">
+                    <button id="incompleteDataBtn" class="w-full h-full text-left">
+                        <h3 class="text-sm font-bold text-orange-100 uppercase flex items-center gap-2">
+                           <div id="incomplete-spinner" class="btn-spinner hidden"></div>
+                           <svg id="incomplete-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-person-exclamation" viewBox="0 0 16 16"><path d="M11 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4m.256 7a4.5 4.5 0 0 1-.229-1.004H3c.001-.246.154-.986.832-1.664C4.484 10.68 5.711 10 8 10c.26 0 .507.009.74.025.226-.341.496-.65.804-.918C9.077 9.038 8.564 9 8 9c-5 0-6 3-6 4s1 1 1 1z"/><path d="M16 12.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0m-3.5-2a.5.5 0 0 0-.5.5v1.5a.5.5 0 0 0 1 0V11a.5.5 0 0 0-.5-.5m0 4a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1"/></svg>
+                           <span id="incomplete-text">ទិន្នន័យមិនពេញលេញ</span>
+                        </h3>
+                        <p id="incomplete-count" class="text-3xl font-koulen">0</p>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Data Table -->
+            <div class="bg-white shadow-lg rounded-xl overflow-hidden">
+                <div id="status" class="text-center p-4" aria-live="polite"></div>
+                <div id="loader" class="hidden flex justify-center items-center my-8"><div class="loader"></div></div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full bg-white">
+                        <thead class="bg-gray-200">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider sortable-header" data-col-index="0">#</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider sortable-header" data-col-index="1">ក្រុម</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider sortable-header" data-col-index="2">ថ្នាក់</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider sortable-header" data-col-index="3">ផ្នែកការងារ</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider sortable-header" data-col-index="4">ឈ្មោះ</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider sortable-header" data-col-index="5">ភេទ</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider sortable-header" data-col-index="6">អត្តលេខ</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider sortable-header" data-col-index="7">កាលបរិច្ឆេទ</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider sortable-header" data-col-index="8">កាលវិភាគ</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider bg-yellow-200 sticky right-20 md:right-24 z-10">ម៉ោងចូល</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider bg-yellow-200 sticky right-0 z-10">ម៉ោងចេញ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dataTableBody" class="divide-y divide-gray-200"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Employee Detail Modal -->
+    <div id="detail-modal" class="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 hidden z-40">
+        <div class="modal-content bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div class="p-5 border-b flex justify-between items-center bg-gray-50">
+                <h3 class="text-xl font-koulen text-blue-700">ព័ត៌មានលម្អិតបុគ្គលិក</h3>
+                <button id="close-modal-btn" aria-label="Close modal" class="text-gray-400 hover:text-gray-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" class="bi bi-x-lg" viewBox="0 0 16 16">
+                        <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8 2.146 2.854Z"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="p-6 md:flex md:gap-6">
+                <div class="md:w-1/3 mb-4 md:mb-0">
+                    <div id="photo-container" class="w-32 h-32 mx-auto rounded-full bg-gray-200 flex items-center justify-center overflow-hidden border-4 border-white shadow-md">
+                        <img id="employee-photo" src="https://placehold.co/128x128/EBF4FF/7F9CF5?text=Loading..." alt="Employee Photo" class="w-full h-full object-cover">
+                    </div>
+                </div>
+                <div class="md:w-2/3 space-y-2 text-gray-700">
+                    <h4 id="modal-name" class="text-2xl font-bold text-gray-800"></h4>
+                    <p><strong class="font-semibold w-24 inline-block">អត្តលេខ:</strong> <span id="modal-id"></span></p>
+                    <p><strong class="font-semibold w-24 inline-block">ផ្នែក:</strong> <span id="modal-department"></span></p>
+                    <p><strong class="font-semibold w-24 inline-block">ភេទ:</strong> <span id="modal-gender"></span></p>
+                    <p><strong class="font-semibold w-24 inline-block">ថ្នាក់:</strong> <span id="modal-class"></span></p>
+                    <p><strong class="font-semibold w-24 inline-block">ក្រុម:</strong> <span id="modal-group"></span></p>
+                </div>
+            </div>
+             <div class="p-6 bg-gray-50 border-t grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                <div>
+                    <p class="text-sm text-gray-500">កាលបរិច្ឆេទ</p>
+                    <p id="modal-date" class="font-semibold"></p>
+                </div>
+                 <div>
+                    <p class="text-sm text-gray-500">ម៉ោងចូល</p>
+                    <p id="modal-checkin" class="font-semibold text-green-600"></p>
+                </div>
+                 <div>
+                    <p class="text-sm text-gray-500">ម៉ោងចេញ</p>
+                    <p id="modal-checkout" class="font-semibold text-red-600"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- NEW "Complete Dates" Modal -->
+    <div id="complete-dates-modal" class="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 hidden z-50">
+        <div class="modal-content bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="p-5 border-b flex justify-between items-center bg-gray-50">
+                <h3 class="text-xl font-koulen text-cyan-700">ថ្ងៃដែលមានទិន្នន័យពេញលេញ (ខែនេះ)</h3>
+                <button id="close-complete-modal-btn" aria-label="Close modal" class="text-gray-400 hover:text-gray-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" class="bi bi-x-lg" viewBox="0 0 16 16">
+                        <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8 2.146 2.854Z"/>
+                    </svg>
+                </button>
+            </div>
+            <div id="complete-dates-body" class="p-6 max-h-[400px] overflow-y-auto">
+                <!-- Content will be injected by JS -->
+                <div class="flex justify-center items-center py-8">
+                    <div class="loader"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // ===================================================================================
+        // !!! IMPORTANT !!! Please insert your Google Apps Script Web App URL here.
+        // ===================================================================================
+        const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwXxZ6HAarjfMp8Kh-XpP2GoP6XFZf3cpTyDWJr-uNGJst-hPoNftzzfHtd9B2KQszGmA/exec'; // <--- Insert your Web App URL here
+
+        // --- DOM ELEMENT CACHING ---
+        const getEl = (id) => document.getElementById(id);
+        const DOM = {
+            mainContent: getEl('main-content'),
+            dateFilter: getEl('dateFilter'),
+            refreshDataBtn: getEl('refreshDataBtn'), 
+            fetchSpinner: getEl('fetch-spinner'),
+            fetchIcon: getEl('fetch-icon'),
+            fetchText: getEl('fetch-text'),
+            updateDataBtn: getEl('updateDataBtn'),
+            dataTableBody: getEl('dataTableBody'),
+            loader: getEl('loader'),
+            statusDiv: getEl('status'),
+            saveText: getEl('save-text'),
+            saveSpinner: getEl('save-spinner'),
+            saveIcon: getEl('save-icon'),
+            searchInput: getEl('searchInput'),
+            incompleteDataBtn: getEl('incompleteDataBtn'),
+            incompleteSpinner: getEl('incomplete-spinner'),
+            incompleteIcon: getEl('incomplete-icon'),
+            incompleteText: getEl('incomplete-text'),
+            incompleteCount: getEl('incomplete-count'),
+            detailModal: getEl('detail-modal'),
+            closeModalBtn: getEl('close-modal-btn'),
+            employeePhoto: getEl('employee-photo'),
+            totalEmployees: getEl('total-employees'),
+            femaleEmployees: getEl('female-employees'),
+            maleEmployees: getEl('male-employees'),
+            // New Elements for "Complete Dates"
+            checkCompleteBtn: getEl('checkCompleteBtn'),
+            checkSpinner: getEl('check-spinner'),
+            checkIcon: getEl('check-icon'),
+            completeDatesModal: getEl('complete-dates-modal'),
+            closeCompleteModalBtn: getEl('close-complete-modal-btn'),
+            completeDatesBody: getEl('complete-dates-body'),
+        };
+        
+        // --- APPLICATION STATE ---
+        const state = {
+            monthlyDataCache: new Map(), // Stores data by "YYYY-MM"
+            currentDayData: [], // Data for the selected day
+            filteredData: [],   // Data after search/sort
+            sortConfig: { index: null, direction: 'asc' },
+            currentMonthYear: '', // e.g., "2025-11"
+            currentSelectedDate: '', // e.g., "2025-11-09"
+            currentMode: 'date', // 'date' or 'incomplete'
+            isLoading: false,
+            // Hardcode Admin user
+            currentUser: { email: 'darotrb0@gmail.com', name: 'Admin' }, 
+        };
+        
+        // --- UTILITY & HELPER FUNCTIONS ---
+        
+        function showToast(message, type = 'success') {
+            const toastContainer = getEl('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            toastContainer.appendChild(toast);
+            setTimeout(() => toast.classList.add('show'), 10);
+            setTimeout(() => {
+                toast.classList.remove('show');
+                toast.addEventListener('transitionend', () => toast.remove());
+            }, 4000);
+        }
+
+        const showLoader = () => { DOM.loader.classList.remove('hidden'); DOM.statusDiv.textContent = ''; DOM.dataTableBody.innerHTML = ''; }
+        const hideLoader = () => DOM.loader.classList.add('hidden');
+        
+        function showStatus(message, isError = false) {
+            hideLoader();
+            DOM.statusDiv.textContent = message;
+            DOM.statusDiv.className = isError ? 'text-center p-4 text-red-600 font-bold' : 'text-center p-4 text-gray-600';
+        }
+        
+        function validateWebAppUrl() {
+            if (!WEB_APP_URL || WEB_APP_URL.length < 50 || !WEB_APP_URL.startsWith("https://script.google.com/")) {
+                showStatus('!!! សូមបញ្ជាក់៖ អ្នកត្រូវដាក់ Web App URL ដែលបាន Deploy ពី Google Apps Script របស់អ្នក នៅក្នុងកូដ JavaScript ជាមុនសិន ទើបកម្មវិធីនេះអាចដំណើរការបាន។', true);
+                return false;
+            }
+            return true;
+        }
+
+        /**
+         * ** TIMEZONE FIX **
+         * Helper to get YYYY-MM-DD format from a Date object based on its local date parts.
+         * This avoids UTC conversion errors from toISOString().
+         */
+        function getYYYYMMDD(date) {
+            const yyyy = date.getFullYear();
+            const mm = String(date.getMonth() + 1).padStart(2, '0');
+            const dd = String(date.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+
+        // Helper to get YYYY-MM format
+        function getYYYYMM(date) {
+            const yyyy = date.getFullYear();
+            const mm = String(date.getMonth() + 1).padStart(2, '0');
+            return `${yyyy}-${mm}`;
+        }
+
+        /**
+         * ** DATE FIX V3 (Final) **
+         * Formats a date string (or object) from the Sheet for display.
+         */
+        function formatDateForDisplay(dateStr) {
+            if (!dateStr) return '';
+            
+            // Create a new Date object.
+            // "2025-11-01T00:00:00.000Z" becomes a valid Date object.
+            const date = new Date(dateStr);
+            
+            // Check if it's a valid date
+            if (isNaN(date.getTime()) || date.getUTCFullYear() < 1971) {
+                // If not valid, it's probably a string. Return it.
+                return (typeof dateStr === 'string') ? dateStr : '';
+            }
+
+            // Format the date based on its UTC parts
+            const options = { 
+                day: '2-digit', 
+                month: 'short', 
+                year: 'numeric',
+                timeZone: 'UTC' // IMPORTANT: Treat the date as UTC
+            };
+            
+            return date.toLocaleDateString('en-GB', options).replace(/ /g, '-');
+        }
+
+       /**
+         * ** STRING/TIME FIX V7 (Final) **
+         * Backend now sends ONLY strings for J/K.
+         * This function just trims and displays.
+         */
+        function formatTimeForDisplay(value) {
+            // Handle null/undefined
+            if (value === null || value === undefined) {
+                return '';
+            }
+            
+            // Backend sends everything as String (from getDisplayValues)
+            // So we just convert to string (to be safe) and trim.
+            return value.toString().trim();
+        }
+
+        
+        // --- DATA HANDLING & RENDERING ---
+
+        async function apiCall(action, params = {}, buttonToSpin = 'refresh') {
+            if (state.isLoading) return; // Prevent multiple requests
+            state.isLoading = true;
+
+            // Set loading state on the correct button
+            let spinner, icon;
+            if (buttonToSpin === 'refresh') {
+                DOM.refreshDataBtn.disabled = true;
+                spinner = DOM.fetchSpinner;
+                icon = DOM.fetchIcon;
+            } else if (buttonToSpin === 'check') {
+                DOM.checkCompleteBtn.disabled = true;
+                spinner = DOM.checkSpinner;
+                icon = DOM.checkIcon;
+            }
+            
+            if (spinner) spinner.classList.remove('hidden');
+            if (icon) icon.classList.add('hidden');
+
+
+            const url = new URL(WEB_APP_URL);
+            url.searchParams.append('action', action);
+            for (const key in params) {
+                url.searchParams.append(key, params[key]);
+            }
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`Network error: ${response.statusText}`);
+                const data = await response.json();
+                if (data.error) throw new Error(data.error);
+                return data;
+            } catch (error) {
+                console.error(`API Call Error (${action}):`, error);
+                showStatus(`មានបញ្ហាក្នុងការទាញទិន្នន័យ: ${error.message}`, true);
+                throw error; // Re-throw for specific handlers
+            } finally {
+                state.isLoading = false;
+                // Restore button state
+                if (buttonToSpin === 'refresh') {
+                    DOM.refreshDataBtn.disabled = false;
+                } else if (buttonToSpin === 'check') {
+                    DOM.checkCompleteBtn.disabled = false;
+                }
+                if (spinner) spinner.classList.add('hidden');
+                if (icon) icon.classList.remove('hidden');
+            }
+        }
+
+        /**
+         * Main function to get data for the selected date.
+         * Uses monthly cache for speed.
+         */
+        async function handleDateChange(forceRefresh = false) {
+            const selectedDate = DOM.dateFilter.value; // "YYYY-MM-DD"
+            if (!selectedDate) {
+                showStatus('សូមជ្រើសរើសកាលបរិច្ឆេទ។', true);
+                return;
+            }
+
+            state.currentSelectedDate = selectedDate;
+            // Use new Date(YYYY, MM-1, DD) to correctly parse local date
+            const parts = selectedDate.split('-').map(Number);
+            const dateObj = new Date(parts[0], parts[1] - 1, parts[2]); 
+            
+            const monthYear = getYYYYMM(dateObj); // "YYYY-MM"
+
+            // 1. Check if we need to fetch new monthly data
+            if (forceRefresh || !state.monthlyDataCache.has(monthYear)) {
+                showLoader();
+                DOM.updateDataBtn.disabled = true;
+                
+                try {
+                    // Pass 'refresh' to spin the correct button
+                    const data = await apiCall('getData', { monthYear: monthYear }, 'refresh');
+                    state.monthlyDataCache.set(monthYear, data); // Store new data in cache
+                    state.currentMonthYear = monthYear;
+                    if (forceRefresh) {
+                        showToast(`បានផ្ទុកទិន្នន័យថ្មីសម្រាប់ខែ ${monthYear}`, 'success');
+                    }
+                } catch (error) {
+                    hideLoader();
+                    showStatus(`មិនអាចផ្ទុកទិន្នន័យសម្រាប់ខែ ${monthYear}: ${error.message}`, true);
+                    return; // Stop execution if fetch fails
+                }
+            }
+            
+            // 2. We have the data for this month in cache, now filter for the day
+            filterDataForDay(selectedDate);
+            applyFiltersAndRender();
+        }
+
+        /**
+         * Filters the cached monthly data to show only the selected day.
+         */
+        function filterDataForDay(selectedDate) { // selectedDate = "YYYY-MM-DD"
+            const monthYear = selectedDate.substring(0, 7); // "YYYY-MM"
+            const monthlyData = state.monthlyDataCache.get(monthYear);
+
+            if (!monthlyData) {
+                state.currentDayData = [];
+                return;
+            }
+
+            state.currentDayData = monthlyData.filter(item => {
+                if (!item.data[7]) return false;
+                
+                // ** TIMEZONE FIX V2 **
+                // item.data[7] is "2025-11-01T00:00:00.000Z"
+                // We need to compare the "YYYY-MM-DD" part of this UTC string.
+                const itemDate = new Date(item.data[7]);
+                const yyyy = itemDate.getUTCFullYear();
+                const mm = String(itemDate.getUTCMonth() + 1).padStart(2, '0');
+                const dd = String(itemDate.getUTCDate()).padStart(2, '0');
+                const itemDateStr = `${yyyy}-${mm}-${dd}`;
+                
+                return itemDateStr === selectedDate;
+            });
+
+            if (state.currentDayData.length === 0) {
+                // ** TIMEZONE FIX V3 (Query 2) **
+                // Create a local date object for display
+                const parts = selectedDate.split('-').map(Number);
+                const dateObj = new Date(parts[0], parts[1] - 1, parts[2]); 
+                const dateString = dateObj.toLocaleDateString('km-KH', { day: '2-digit', month: 'short', year: 'numeric' });
+                showStatus(`រកមិនឃើញទិន្នន័យសម្រាប់ថ្ងៃទី ${dateString} ទេ។`);
+            } else {
+                showStatus('', false); // Clear status
+            }
+        }
+
+        async function fetchIncompleteData() {
+            if (state.isLoading) return;
+            state.currentMode = 'incomplete';
+            showLoader();
+            DOM.updateDataBtn.disabled = true;
+
+            // Set button loading state
+            DOM.incompleteDataBtn.disabled = true;
+            DOM.incompleteSpinner.classList.remove('hidden');
+            DOM.incompleteIcon.classList.add('hidden');
+            DOM.incompleteCount.classList.add('hidden'); // Hide count
+            
+            try {
+                // We pass 'refresh' so the main refresh button spins
+                const data = await apiCall('getIncompleteData', {}, 'refresh'); // This is uncached
+                state.currentDayData = data; // Use currentDayData to display
+                applyFiltersAndRender(); // This will render what's in state.currentDayData
+                
+                if (data.length === 0) {
+                    showStatus('រកមិនឃើញទិន្នន័យមិនពេញលេញ (សម្រាប់ខែបច្ចុប្បន្ន) ទេ។');
+                } else {
+                    showStatus(`រកឃើញ ${data.length} ទិន្នន័យមិនពេញលេញ (ខែបច្ចុប្បន្ន)`);
+                }
+                DOM.incompleteText.textContent = 'ត្រឡប់ទៅទិន្នន័យថ្ងៃ';
+                DOM.incompleteCount.textContent = data.length; // Update count
+            } catch (error) {
+                showStatus(`មានបញ្ហាទាញទិន្នន័យមិនពេញលេញ: ${error.message}`, true);
+                goBackToDateMode(); // Revert on error
+            } finally {
+                hideLoader();
+                DOM.incompleteDataBtn.disabled = false;
+                DOM.incompleteSpinner.classList.add('hidden');
+                DOM.incompleteIcon.classList.remove('hidden');
+                DOM.incompleteCount.classList.remove('hidden'); // Show count
+            }
+        }
+        
+        // Helper to revert from incomplete mode
+        function goBackToDateMode() {
+            state.currentMode = 'date';
+            DOM.incompleteText.textContent = 'ទិន្នន័យមិនពេញលេញ';
+            DOM.incompleteCount.textContent = '0'; // Reset count
+            
+            // Re-filter and render data for the last selected date
+            filterDataForDay(state.currentSelectedDate);
+            applyFiltersAndRender();
+        }
+
+        /**
+         * Applies search and sort to `state.currentDayData`
+         */
+        function applyFiltersAndRender() {
+            if (!DOM.dataTableBody) return; // Guard clause
+
+            const searchTerm = DOM.searchInput.value.toLowerCase();
+            
+            // Filter
+            state.filteredData = state.currentDayData.filter(item => 
+                searchTerm ? item.data.some(cell => cell && cell.toString().toLowerCase().includes(searchTerm)) : true
+            );
+            
+            // Sort
+            applySorting();
+            
+            // Render
+            renderTable(state.filteredData);
+            
+            // Update Summary (only if in 'date' mode)
+            if (state.currentMode === 'date') {
+                updateSummary(state.filteredData);
+            } else {
+                 // In incomplete mode, update the card count
+                 DOM.incompleteCount.textContent = state.filteredData.length;
+            }
+        }
+        
+        function applySorting() {
+            if (state.sortConfig.index === null) return;
+            
+            state.filteredData.sort((a, b) => {
+                const valA = a.data[state.sortConfig.index] || '';
+                const valB = b.data[state.sortConfig.index] || '';
+                
+                if (state.sortConfig.index === 7) { // Date column
+                    const dateA = new Date(valA).getTime() || 0;
+                    const dateB = new Date(valB).getTime() || 0;
+                    return state.sortConfig.direction === 'asc' ? dateA - dateB : dateB - dateA;
+                }
+
+                const comparison = valA.toString().localeCompare(valB.toString(), 'km-KH', { numeric: true });
+                return state.sortConfig.direction === 'asc' ? comparison : -comparison;
+            });
+            updateSortIcons();
+        }
+
+        function renderTable(data) {
+            hideLoader();
+            DOM.dataTableBody.innerHTML = '';
+            
+            if (data.length === 0) {
+                 if (state.currentDayData.length > 0) { // Data exists, but search found nothing
+                    DOM.dataTableBody.innerHTML = `<tr><td colspan="11" class="text-center py-8 text-gray-500">រកមិនឃើញទិន្នន័យដែលត្រូវនឹងការស្វែងរករបស់អ្នកទេ។</td></tr>`;
+                 }
+                 // If state.currentDayData is also 0, the 'showStatus' message will be visible
+                 return;
+            }
+
+            const fragment = document.createDocumentFragment();
+            if (state.currentMode === 'incomplete') {
+                // Group by date for incomplete data
+                const groupedData = data.reduce((acc, item) => {
+                    const date = formatDateForDisplay(item.data[7]) || 'មិនមានកាលបរិច្ឆេទ';
+                    if (!acc[date]) acc[date] = [];
+                    acc[date].push(item);
+                    return acc;
+                }, {});
+
+                for (const date in groupedData) {
+                    const itemsForDate = groupedData[date];
+                    const groupRow = document.createElement('tr');
+                    groupRow.className = 'bg-yellow-300 font-bold sticky top-0 z-10'; // Sticky header
+                    groupRow.innerHTML = `<td colspan="11" class="px-4 py-2 text-gray-800">កាលបរិច្ឆេទ: ${date} (សរុប: ${itemsForDate.length})</td>`;
+                    fragment.appendChild(groupRow);
+                    itemsForDate.forEach(item => fragment.appendChild(createRowElement(item)));
+                }
+            } else {
+                data.forEach(item => fragment.appendChild(createRowElement(item)));
+            }
+            DOM.dataTableBody.appendChild(fragment);
+        }
+        
+        function createRowElement(item) {
+            const isITSupport = (item.data[1] || '').trim().toLowerCase() === 'it support';
+            const isAdmin = state.currentUser && state.currentUser.email === 'darotrb0@gmail.com';
+            const canEditThisRow = !isITSupport || isAdmin;
+
+            const editableAttribute = canEditThisRow ? 'contenteditable="true"' : '';
+            const nonEditableClass = canEditThisRow ? '' : 'bg-gray-200 text-gray-500 cursor-not-allowed';
+            
+            const row = document.createElement('tr');
+            row.className = 'hover:bg-gray-50 cursor-pointer';
+            row.dataset.rowIndex = item.rowIndex; 
+
+            // Add relative positioning for sticky columns
+            row.innerHTML = `
+                <td class="px-4 py-2 border-b text-sm font-bold">${item.data[0] || ''}</td>
+                <td class="px-4 py-2 border-b text-sm">${item.data[1] || ''}</td>
+                <td class="px-4 py-2 border-b text-sm">${item.data[2] || ''}</td>
+                <td class="px-4 py-2 border-b text-sm">${item.data[3] || ''}</td>
+                <td class="px-4 py-2 border-b text-sm">${item.data[4] || ''}</td>
+                <td class="px-4 py-2 border-b text-sm">${item.data[5] || ''}</td>
+                <td class="px-4 py-2 border-b text-sm">${item.data[6] || ''}</td>
+                <td class="px-4 py-2 border-b text-sm">${formatDateForDisplay(item.data[7])}</td>
+                <td class="px-4 py-2 border-b text-sm">${item.data[8] || ''}</td>
+                <td class="px-4 py-2 border-b text-sm ${nonEditableClass} sticky right-20 md:right-24 z-0 bg-yellow-50" ${editableAttribute} data-col="J">${formatTimeForDisplay(item.data[9])}</td>
+                <td class="px-4 py-2 border-b text-sm ${nonEditableClass} sticky right-0 z-0 bg-yellow-50" ${editableAttribute} data-col="K">${formatTimeForDisplay(item.data[10])}</td>
+            `;
+            
+            // Fix sticky column background on hover
+            row.addEventListener('mouseenter', () => {
+                if (canEditThisRow) {
+                    row.cells[9].classList.replace('bg-yellow-50', 'bg-yellow-100');
+                    row.cells[10].classList.replace('bg-yellow-50', 'bg-yellow-100');
+                }
+            });
+            row.addEventListener('mouseleave', () => {
+                if (canEditThisRow) {
+                    row.cells[9].classList.replace('bg-yellow-100', 'bg-yellow-50');
+                    row.cells[10].classList.replace('bg-yellow-100', 'bg-yellow-50');
+                }
+            });
+
+
+            row.addEventListener('click', (e) => {
+                if (e.target.isContentEditable) return;
+                openModal(item.data);
+            });
+            return row;
+        }
+
+        function updateSummary(data) {
+            const total = data.length;
+            const females = data.filter(item => item.data[5] === 'ស្រី').length;
+            DOM.totalEmployees.textContent = total;
+            DOM.femaleEmployees.textContent = females;
+            DOM.maleEmployees.textContent = total - females;
+        }
+        
+        function updateSortIcons() {
+             document.querySelectorAll('.sortable-header').forEach(header => {
+                 const icon = header.querySelector('.sort-icon');
+                 if(icon) icon.remove();
+                 
+                 const colIndex = parseInt(header.dataset.colIndex, 10);
+                 if (state.sortConfig.index === colIndex) {
+                     header.classList.add('sorted');
+                     const newIcon = document.createElement('span');
+                     newIcon.className = 'sort-icon';
+                     newIcon.innerHTML = '▲';
+                     if (state.sortConfig.direction === 'desc') newIcon.classList.add('desc');
+                     header.appendChild(newIcon);
+                 } else {
+                     header.classList.remove('sorted');
+                 }
+             });
+        }
+
+        async function updateData() {
+            const editedRows = document.querySelectorAll('tr.edited');
+            if (editedRows.length === 0) {
+                showToast('មិនមានការកែប្រែដើម្បីរក្សាទុកទេ។', 'error');
+                return;
+            }
+            const updates = Array.from(editedRows).map(row => ({
+                rowIndex: row.dataset.rowIndex,
+                checkIn: row.cells[9].textContent.trim(),
+                checkOut: row.cells[10].textContent.trim()
+            }));
+
+            DOM.updateDataBtn.disabled = true;
+            DOM.saveText.textContent = 'កំពុងរក្សាទុក...';
+            DOM.saveSpinner.classList.remove('hidden');
+            DOM.saveIcon.classList.add('hidden');
+            
+            try {
+                // Get the monthYear of the data being edited
+                // Use currentMonthYear if in 'date' mode, or derive from today if 'incomplete'
+                let monthYearToClear = state.currentMonthYear;
+                if (state.currentMode === 'incomplete') {
+                    monthYearToClear = getYYYYMM(new Date());
+                }
+
+                const response = await fetch(WEB_APP_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text-plain;charset=utf-8' },
+                    body: JSON.stringify({ 
+                        updates, 
+                        user: state.currentUser,
+                        monthYear: monthYearToClear // Tell backend which cache to clear
+                    })
+                });
+                const result = await response.json();
+                if (result.status !== 'success') throw new Error(result.message || 'Unknown error');
+                
+                showToast(`បានរក្សាទុក ${result.updatedRows} records ដោយជោគជ័យ!`, 'success');
+                
+                // After saving, we must clear the frontend cache for this month
+                if (monthYearToClear) {
+                    state.monthlyDataCache.delete(monthYearToClear);
+                }
+
+                if (state.currentMode === 'incomplete') {
+                    // Remove saved rows from view
+                    const completedRowIndices = updates
+                        .filter(u => u.checkIn && u.checkOut)
+                        .map(u => u.rowIndex.toString());
+                    if (completedRowIndices.length > 0) {
+                        state.currentDayData = state.currentDayData.filter(item => !completedRowIndices.includes(item.rowIndex.toString()));
+                        applyFiltersAndRender(); // Re-render
+                    }
+                } else {
+                    // Force refresh of current day's data
+                    await handleDateChange(true); // Fetch fresh data
+                }
+                
+                editedRows.forEach(row => row.classList.remove('edited'));
+
+            } catch (error) {
+                showToast(`មានបញ្ហាក្នុងការរក្សាទុក: ${error.message}`, 'error');
+            } finally {
+                 DOM.updateDataBtn.disabled = document.querySelectorAll('tr.edited').length === 0;
+                 DOM.saveText.textContent = 'រក្សាទុកការកែប្រែ';
+                 DOM.saveSpinner.classList.add('hidden');
+                 DOM.saveIcon.classList.remove('hidden');
+            }
+        }
+        
+        // --- MODAL & PHOTO FUNCTIONS ---
+        async function fetchEmployeePhoto(employeeId) {
+            DOM.employeePhoto.src = `https://placehold.co/128x128/EBF4FF/7F9CF5?text=Loading...`;
+            if (!employeeId) {
+                DOM.employeePhoto.src = `https://placehold.co/128x128/EBF4FF/7F9CF5?text=No+ID`;
+                return;
+            };
+
+            try {
+                // We re-use apiCall which handles loading states, but we don't want
+                // the main refresh button to spin, so we manage state manually.
+                state.isLoading = false; // Override lock from apiCall
+                const result = await apiCall('getPhoto', { id: employeeId }, 'none'); // 'none' = don't spin any button
+                state.isLoading = false; // Release lock
+                DOM.employeePhoto.src = result.photoUrl || `https://placehold.co/128x128/EBF4FF/7F9CF5?text=No+Photo`;
+            } catch (error) {
+                state.isLoading = false; // Release lock on error
+                DOM.employeePhoto.src = `https://placehold.co/128x128/EBF4FF/7F9CF5?text=Error`;
+            }
+        }
+
+        function openModal(data) {
+            getEl('modal-name').textContent = data[4] || 'N/A';
+            getEl('modal-id').textContent = data[6] || 'N/A';
+            getEl('modal-department').textContent = data[3] || 'N/A';
+            getEl('modal-gender').textContent = data[5] || 'N/A';
+            getEl('modal-class').textContent = data[2] || 'N/A';
+            getEl('modal-group').textContent = data[1] || 'N/A';
+            getEl('modal-date').textContent = formatDateForDisplay(data[7]) || 'N/A';
+            getEl('modal-checkin').textContent = formatTimeForDisplay(data[9]) || 'N/A';
+            getEl('modal-checkout').textContent = formatTimeForDisplay(data[10]) || 'N/A';
+
+            fetchEmployeePhoto(data[6]);
+            DOM.detailModal.classList.remove('hidden');
+        }
+
+        // --- NEW: "Check Complete" Modal Function ---
+        async function handleCheckComplete() {
+            // Show modal with loader
+            DOM.completeDatesModal.classList.remove('hidden');
+            DOM.completeDatesBody.innerHTML = `<div class="flex justify-center items-center py-8"><div class="loader"></div></div>`;
+
+            try {
+                // Pass 'check' to spin the correct button
+                const completeDates = await apiCall('getCompleteDates', {}, 'check'); 
+                
+                if (completeDates.length === 0) {
+                     DOM.completeDatesBody.innerHTML = `<p class="text-center text-gray-600 py-4">រកមិនឃើញថ្ងៃណាដែលមានទិន្នន័យពេញលេញ ១០០% ទេ នៅក្នុងខែបច្ចុប្បន្ននេះ។</p>`;
+                } else {
+                    // Build the list
+                    let listHtml = '<ul class="space-y-2 list-disc list-inside text-gray-700">';
+                    completeDates.forEach(dateStr => {
+                        listHtml += `<li class="p-2 bg-green-50 rounded-md">${dateStr}</li>`;
+                    });
+                    listHtml += '</ul>';
+                    DOM.completeDatesBody.innerHTML = listHtml;
+                }
+
+            } catch (error) {
+                 DOM.completeDatesBody.innerHTML = `<p class="text-center text-red-600 py-4">មានបញ្ហាក្នុងការទាញទិន្នន័យ៖ ${error.message}</p>`;
+            }
+        }
+
+        // --- EVENT LISTENER SETUP ---
+        function setupEventListeners() {
+            // Edit data
+            DOM.dataTableBody.addEventListener('input', e => {
+                if (e.target.isContentEditable) {
+                    e.target.closest('tr').classList.add('edited');
+                    DOM.updateDataBtn.disabled = false;
+                }
+            });
+            
+            // Change date
+            DOM.dateFilter.addEventListener('change', () => handleDateChange(false));
+
+            // Click refresh button
+            DOM.refreshDataBtn.addEventListener('click', () => handleDateChange(true));
+
+            // Search
+            DOM.searchInput.addEventListener('input', applyFiltersAndRender);
+            
+            // Save
+            DOM.updateDataBtn.addEventListener('click', updateData);
+            
+            // Detail Modal
+            DOM.detailModal.addEventListener('click', (e) => {
+                if (e.target === DOM.detailModal || e.target === DOM.closeModalBtn || e.target.closest('button') === DOM.closeModalBtn) {
+                    DOM.detailModal.classList.add('hidden');
+                }
+            });
+
+            // Toggle Incomplete
+            DOM.incompleteDataBtn.addEventListener('click', () => {
+                if (state.currentMode === 'date') {
+                    fetchIncompleteData();
+                } else {
+                    goBackToDateMode();
+                }
+            });
+
+            // *** NEW: Check Complete Dates Modal ***
+            DOM.checkCompleteBtn.addEventListener('click', handleCheckComplete);
+            DOM.completeDatesModal.addEventListener('click', (e) => {
+                 if (e.target === DOM.completeDatesModal || e.target === DOM.closeCompleteModalBtn || e.target.closest('button') === DOM.closeCompleteModalBtn) {
+                    DOM.completeDatesModal.classList.add('hidden');
+                }
+            });
+            
+            // Sorting
+            document.querySelectorAll('.sortable-header').forEach(header => {
+                header.addEventListener('click', () => {
+                    const index = parseInt(header.dataset.colIndex, 10);
+                    if (state.sortConfig.index === index) {
+                        state.sortConfig.direction = state.sortConfig.direction === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        state.sortConfig.index = index;
+                        state.sortConfig.direction = 'asc';
+                    }
+                    applyFiltersAndRender();
+                });
+            });
+        }
+        
+        // --- INITIALIZATION ---
+        window.addEventListener('DOMContentLoaded', () => {
+            if (!validateWebAppUrl()) return;
+
+            setupEventListeners();
+            
+            // Set date filter to today and fetch data automatically
+            const today = new Date();
+            DOM.dateFilter.value = getYYYYMMDD(today);
+            state.currentSelectedDate = DOM.dateFilter.value;
+            handleDateChange(false); // Fetch data for today
+        });
+    </script>
+</body>
+</html>
